@@ -335,6 +335,26 @@ def encode_png(cv):
     return png
 
 
+def validate_output(path):
+    """Post-write guard: the PNG must exist, be < 1 MiB, be 768x768,
+    and carry a valid PNG signature + IHDR. Raises ValueError on failure."""
+    if not os.path.isfile(path):
+        raise ValueError("output missing: %s" % path)
+    size = os.path.getsize(path)
+    if size <= 0 or size >= 1024 * 1024:
+        raise ValueError("output size out of range: %d bytes" % size)
+    with open(path, "rb") as f:
+        head = f.read(33)
+    if head[:8] != b"\x89PNG\r\n\x1a\n":
+        raise ValueError("output is not a valid PNG (bad signature)")
+    if len(head) < 33 or head[12:16] != b"IHDR":
+        raise ValueError("output is not a valid PNG (missing IHDR)")
+    w, h = struct.unpack(">II", head[16:24])
+    if (w, h) != (W, H):
+        raise ValueError("output dimensions %dx%d, expected %dx%d"
+                         % (w, h, W, H))
+
+
 def main():
     cv = Canvas(W, H)
     draw_background(cv)
@@ -352,6 +372,7 @@ def main():
     with open(OUT, "wb") as f:
         f.write(data)
     os.chmod(OUT, 0o644)
+    validate_output(OUT)
 
 
 if __name__ == "__main__":
